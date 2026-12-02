@@ -35,7 +35,7 @@ export function createServer(options = {}) {
       if (url.pathname === "/api/health") {
         res
           .writeHead(200, { "Content-Type": mime[".json"] })
-          .end(JSON.stringify({ status: "ok", version: "0.3.0" }));
+          .end(JSON.stringify({ status: "ok", version: "0.4.0" }));
         return;
       }
       if (url.pathname === "/api/capabilities") {

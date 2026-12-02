@@ -268,9 +268,20 @@ header {
     -9px 0;
   touch-action: none;
 }
+.crop-overlay {
+  grid-area: 1/1;
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+.crop-window {
+  position: absolute;
+  border: 1px dashed #fff;
+  box-shadow: 0 0 0 9999px #080b10a8;
+}
 .welcome {
   grid-area: 1/1;
-  z-index: 1;
+  z-index: 2;
   background: #1b2029f5;
   text-align: center;
   padding: 37px 45px;
@@ -688,17 +699,70 @@ footer [role="status"] {
     display: none;
   }
 }
-.preset-buttons { display: flex; flex-wrap: wrap; gap: 6px; }
-.preset-buttons button { padding: 8px; font-size: 12px; }
-.properties p { font-size: 12px; color: #a4abb8; }
-.account { display: flex; align-items: center; gap: 8px; }
-.account-email { max-width: 140px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
-.account-dialog { background: #191e27; color: #e9edf3; border: 1px solid #46505e; border-radius: 14px; width: min(480px, calc(100vw - 32px)); padding: 24px; margin: auto; }
-.account-dialog::backdrop { background: #080b12cc; }
-.account-dialog h2 { font-size: 22px; margin: 0; }
-.account-dialog p { color: #b7bfcc; line-height: 1.5; }
-.account-dialog form { display: grid; gap: 16px; }
-.account-dialog label { display: grid; gap: 8px; }
-.account-dialog input { width: 100%; padding: 12px; box-sizing: border-box; }
-.account-dialog .error { color: #ffaaa0; }
-.account-email { white-space: nowrap; flex-shrink: 0; }
+.preset-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.preset-buttons button {
+  padding: 8px;
+  font-size: 12px;
+}
+.properties p {
+  font-size: 12px;
+  color: #a4abb8;
+}
+.filter-actions button {
+  flex: 1 1 42%;
+}
+.account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.account-email {
+  max-width: 140px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+}
+.account-dialog {
+  background: #191e27;
+  color: #e9edf3;
+  border: 1px solid #46505e;
+  border-radius: 14px;
+  width: min(480px, calc(100vw - 32px));
+  padding: 24px;
+  margin: auto;
+}
+.account-dialog::backdrop {
+  background: #080b12cc;
+}
+.account-dialog h2 {
+  font-size: 22px;
+  margin: 0;
+}
+.account-dialog p {
+  color: #b7bfcc;
+  line-height: 1.5;
+}
+.account-dialog form {
+  display: grid;
+  gap: 16px;
+}
+.account-dialog label {
+  display: grid;
+  gap: 8px;
+}
+.account-dialog input {
+  width: 100%;
+  padding: 12px;
+  box-sizing: border-box;
+}
+.account-dialog .error {
+  color: #ffaaa0;
+}
+.account-email {
+  white-space: nowrap;
+  flex-shrink: 0;
+}

@@ -121,6 +121,23 @@ export class EditorDocument {
       l.canvas = c;
     }
   }
+  flip(axis: "horizontal" | "vertical") {
+    for (const layer of this.layers) {
+      const c = document.createElement("canvas");
+      c.width = this.width;
+      c.height = this.height;
+      const x = c.getContext("2d")!;
+      if (axis === "horizontal") {
+        x.translate(this.width, 0);
+        x.scale(-1, 1);
+      } else {
+        x.translate(0, this.height);
+        x.scale(1, -1);
+      }
+      x.drawImage(layer.canvas, 0, 0);
+      layer.canvas = c;
+    }
+  }
   crop(x: number, y: number, w: number, h: number) {
     validateSize(w, h);
     if (x < 0 || y < 0 || x + w > this.width || y + h > this.height)

@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { History, validateSize } from "../src/core/EditorDocument";
+import {
+  createLayerId,
+  History,
+  validateSize,
+} from "../src/core/EditorDocument";
 import { adjustPixels, sharpenPixels } from "../src/core/filters";
 test("Отмена, повтор и новая ветка изменений", () => {
   const h = new History<string>();
@@ -29,6 +33,18 @@ test("Размеры холста проверяются до выделения
   ])
     assert.throws(() => validateSize(w, h));
   assert.doesNotThrow(() => validateSize(2000, 4000));
+});
+test("ID слоя работает и без crypto.randomUUID в HTTP-контексте", () => {
+  const id = createLayerId({
+    getRandomValues: (bytes) => {
+      bytes.fill(0);
+      return bytes;
+    },
+  });
+  assert.match(
+    id,
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+  );
 });
 test("Нейтральная коррекция не меняет изображение и альфа канал", () => {
   const p = new Uint8ClampedArray([12, 100, 220, 54]);

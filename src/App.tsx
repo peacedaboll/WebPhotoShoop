@@ -371,7 +371,7 @@ export default function App() {
         <div className="project-name">
           <strong>{title}</strong>
           <span>
-            Локальный проект <i /> v0.4
+            Локальный проект <i /> v0.4.1
           </span>
         </div>
         <div className="header-actions">
@@ -485,7 +485,7 @@ export default function App() {
           >
             ☼
           </button>
-          <span className="toolbar-end">0.4</span>
+          <span className="toolbar-end">0.4.1</span>
         </nav>
         <main
           className="stage"

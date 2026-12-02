@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { History, validateSize } from "../src/core/EditorDocument";
-import { adjustPixels } from "../src/core/filters";
+import { adjustPixels, sharpenPixels } from "../src/core/filters";
 test("Отмена, повтор и новая ветка изменений", () => {
   const h = new History<string>();
   h.push("a");
@@ -48,4 +48,13 @@ test("Яркость ограничивается диапазоном кана�
     adjustPixels(new Uint8ClampedArray([200, 200, 200, 255]), 100, 0, 100),
     new Uint8ClampedArray([255, 255, 255, 255]),
   );
+});
+test("Резкость выделяет границу, не меняя альфа-канал", () => {
+  const pixels = new Uint8ClampedArray([
+    20, 20, 20, 255, 100, 100, 100, 80, 100, 100, 100, 0,
+  ]);
+  sharpenPixels(pixels, 3, 1, 0.5);
+  assert.ok(pixels[4] > 100);
+  assert.equal(pixels[7], 80);
+  assert.equal(pixels[11], 0);
 });

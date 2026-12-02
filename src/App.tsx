@@ -6,7 +6,7 @@ import {
   MAX_PIXELS,
   copyCanvas,
 } from "./core/EditorDocument";
-import { adjustPixels } from "./core/filters";
+import { adjustPixels, blurCanvas, sharpenPixels } from "./core/filters";
 import { applyPreset, presets } from "./core/presets";
 import { Account } from "./Account";
 type Tool = "move" | "brush" | "eraser" | "text" | "crop";
@@ -37,11 +37,13 @@ export default function App() {
     [brightness, setBrightness] = useState(0),
     [contrast, setContrast] = useState(0),
     [saturation, setSaturation] = useState(100),
+    [blurRadius, setBlurRadius] = useState(6),
     [tab, setTab] = useState("layers"),
     [dimensions, setDimensions] = useState({ w: 1200, h: 800 }),
-    [cropBox, setCropBox] = useState({ x: 100, y: 100, w: 800, h: 500 });
+    [cropBox, setCropBox] = useState({ x: 0, y: 0, w: 1200, h: 800 });
   const [error, setError] = useState("");
   const drawing = useRef(false),
+    cropStart = useRef<{ x: number; y: number } | null>(null),
     last = useRef({ x: 0, y: 0 }),
     edited = useRef(false);
   const refresh = () => {
@@ -96,6 +98,7 @@ export default function App() {
       const s = history.current.undo();
       if (s) {
         doc.current!.restore(s);
+        setCropBox({ x: 0, y: 0, w: s.width, h: s.height });
         edited.current = true;
         refresh();
         setMessage("Действие отменено");
@@ -106,6 +109,7 @@ export default function App() {
       const s = history.current.redo();
       if (s) {
         doc.current!.restore(s);
+        setCropBox({ x: 0, y: 0, w: s.width, h: s.height });
         edited.current = true;
         refresh();
         setMessage("Действие повторено");
@@ -160,6 +164,7 @@ export default function App() {
         doc.current = next;
         history.current.clear();
         history.current.push(next.snapshot("Изображение открыто"));
+        setCropBox({ x: 0, y: 0, w: bitmap.width, h: bitmap.height });
         setTitle(file.name.replace(/\.[^.]+$/, ""));
         setZoom(Math.min(80, Math.round((640 / bitmap.width) * 100)));
         edited.current = false;
@@ -226,6 +231,7 @@ export default function App() {
       ctx.font = "22px Arial";
       ctx.fillText("КОЛЛЕКЦИЯ МОМЕНТОВ  /  2026", 86, 230);
       doc.current = d;
+      setCropBox({ x: 0, y: 0, w: d.width, h: d.height });
       history.current.clear();
       history.current.push(d.snapshot("Демо открыто"));
       setTitle("Тёплый горизонт");
@@ -257,9 +263,19 @@ export default function App() {
   const down = (e: PE<HTMLCanvasElement>) =>
     safe(() => {
       if (busy || !doc.current) return;
-      if (!doc.current.active.visible)
+      if (tool !== "crop" && !doc.current.active.visible)
         throw new Error("Слой скрыт. Включите видимость, чтобы рисовать.");
       const p = point(e);
+      if (tool === "crop") {
+        const start = {
+          x: Math.max(0, Math.min(doc.current.width - 1, Math.floor(p.x))),
+          y: Math.max(0, Math.min(doc.current.height - 1, Math.floor(p.y))),
+        };
+        cropStart.current = start;
+        setCropBox({ ...start, w: 1, h: 1 });
+        e.currentTarget.setPointerCapture(e.pointerId);
+        return;
+      }
       if (tool === "text") {
         const x = doc.current.active.canvas.getContext("2d")!;
         x.fillStyle = color;
@@ -275,6 +291,7 @@ export default function App() {
       }
     });
   const finish = () => {
+    cropStart.current = null;
     if (drawing.current) {
       drawing.current = false;
       commit(tool === "eraser" ? "Ластик применён" : "Мазок кисти");
@@ -354,7 +371,7 @@ export default function App() {
         <div className="project-name">
           <strong>{title}</strong>
           <span>
-            Локальный проект <i /> v0.3
+            Локальный проект <i /> v0.4
           </span>
         </div>
         <div className="header-actions">
@@ -448,6 +465,7 @@ export default function App() {
             onClick={() =>
               safe(() => {
                 d!.rotate();
+                setCropBox({ x: 0, y: 0, w: d!.width, h: d!.height });
                 commit("Холст повёрнут");
               })
             }
@@ -467,7 +485,7 @@ export default function App() {
           >
             ☼
           </button>
-          <span className="toolbar-end">0.3</span>
+          <span className="toolbar-end">0.4</span>
         </nav>
         <main
           className="stage"
@@ -495,6 +513,31 @@ export default function App() {
               }}
               onPointerDown={down}
               onPointerMove={(e) => {
+                if (cropStart.current && d) {
+                  const p = point(e),
+                    start = cropStart.current,
+                    x = Math.max(
+                      0,
+                      Math.min(d.width - 1, Math.floor(Math.min(start.x, p.x))),
+                    ),
+                    y = Math.max(
+                      0,
+                      Math.min(
+                        d.height - 1,
+                        Math.floor(Math.min(start.y, p.y)),
+                      ),
+                    ),
+                    right = Math.max(
+                      x + 1,
+                      Math.min(d.width, Math.ceil(Math.max(start.x, p.x))),
+                    ),
+                    bottom = Math.max(
+                      y + 1,
+                      Math.min(d.height, Math.ceil(Math.max(start.y, p.y))),
+                    );
+                  setCropBox({ x, y, w: right - x, h: bottom - y });
+                  return;
+                }
                 if (drawing.current) {
                   const p = point(e);
                   stroke(last.current, p);
@@ -504,6 +547,26 @@ export default function App() {
               onPointerUp={finish}
               onPointerCancel={finish}
             />
+            {tool === "crop" && d && (
+              <div
+                className="crop-overlay"
+                aria-hidden="true"
+                style={{
+                  width: (d.width * zoom) / 100,
+                  height: (d.height * zoom) / 100,
+                }}
+              >
+                <div
+                  className="crop-window"
+                  style={{
+                    left: `${(cropBox.x / d.width) * 100}%`,
+                    top: `${(cropBox.y / d.height) * 100}%`,
+                    width: `${(cropBox.w / d.width) * 100}%`,
+                    height: `${(cropBox.h / d.height) * 100}%`,
+                  }}
+                />
+              </div>
+            )}
             {history.current.entries.length === 1 &&
               title === "Без названия" && (
                 <div className="welcome">
@@ -552,8 +615,8 @@ export default function App() {
         </main>
         <aside>
           <div className="properties">
-            <span className="eyebrow">ЦВЕТОВЫЕ ЭФФЕКТЫ</span>
-            <p>Для активного слоя. Результат можно отменить.</p>
+            <span className="eyebrow">ФИЛЬТРЫ И ЭФФЕКТЫ</span>
+            <p>Для активного слоя. Любое действие можно отменить.</p>
             <div className="preset-buttons">
               {presets.map((preset) => (
                 <button
@@ -577,6 +640,76 @@ export default function App() {
                   {preset.name}
                 </button>
               ))}
+            </div>
+            <label>
+              Размытие <output>{blurRadius} px</output>
+              <input
+                aria-label="Сила размытия"
+                type="range"
+                min="1"
+                max="30"
+                value={blurRadius}
+                onChange={(e) => setBlurRadius(+e.target.value)}
+              />
+            </label>
+            <div className="preset-buttons filter-actions">
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setMessage("Размываем слой…");
+                  await new Promise((r) => setTimeout(r, 20));
+                  safe(() => {
+                    d!.active.canvas = blurCanvas(d!.active.canvas, blurRadius);
+                    commit(`Размытие ${blurRadius} px применено`);
+                  });
+                  setBusy(false);
+                }}
+              >
+                Применить размытие
+              </button>
+              <button
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  setMessage("Повышаем резкость…");
+                  await new Promise((r) => setTimeout(r, 20));
+                  safe(() => {
+                    const c = copyCanvas(d!.active.canvas),
+                      ctx = c.getContext("2d")!,
+                      pixels = ctx.getImageData(0, 0, c.width, c.height);
+                    sharpenPixels(pixels.data, c.width, c.height);
+                    ctx.putImageData(pixels, 0, 0);
+                    d!.active.canvas = c;
+                    commit("Резкость повышена");
+                  });
+                  setBusy(false);
+                }}
+              >
+                Резкость
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  safe(() => {
+                    d!.flip("horizontal");
+                    commit("Отражено по горизонтали");
+                  })
+                }
+              >
+                Отразить ↔
+              </button>
+              <button
+                disabled={busy}
+                onClick={() =>
+                  safe(() => {
+                    d!.flip("vertical");
+                    commit("Отражено по вертикали");
+                  })
+                }
+              >
+                Отразить ↕
+              </button>
             </div>
           </div>
           <div className="aside-title">
@@ -740,6 +873,16 @@ export default function App() {
                   {{ x: "Слева", y: "Сверху", w: "Ширина", h: "Высота" }[k]}
                   <input
                     type="number"
+                    min={k === "x" || k === "y" ? 0 : 1}
+                    max={
+                      k === "x"
+                        ? d!.width - 1
+                        : k === "y"
+                          ? d!.height - 1
+                          : k === "w"
+                            ? d!.width - cropBox.x
+                            : d!.height - cropBox.y
+                    }
                     value={cropBox[k]}
                     onChange={(e) =>
                       setCropBox({ ...cropBox, [k]: +e.target.value })
@@ -752,6 +895,7 @@ export default function App() {
                 onClick={() =>
                   safe(() => {
                     d!.crop(cropBox.x, cropBox.y, cropBox.w, cropBox.h);
+                    setCropBox({ x: 0, y: 0, w: d!.width, h: d!.height });
                     commit("Изображение обрезано");
                   })
                 }
@@ -865,6 +1009,12 @@ export default function App() {
                       history.current.push(
                         doc.current.snapshot("Холст создан"),
                       );
+                      setCropBox({
+                        x: 0,
+                        y: 0,
+                        w: doc.current.width,
+                        h: doc.current.height,
+                      });
                       setTitle("Без названия");
                       edited.current = false;
                       refresh();
@@ -878,8 +1028,8 @@ export default function App() {
             ) : modal === "export" ? (
               <>
                 <p>
-                  Скачайте результат на устройство. Скрытые слои не попадут в
-                  файл.
+                  Выберите PNG, JPEG или WebP для преобразования при скачивании.
+                  Скрытые слои не попадут в файл.
                 </p>
                 <label>
                   Имя файла

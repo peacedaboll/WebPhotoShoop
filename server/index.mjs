@@ -35,7 +35,7 @@ export function createServer(options = {}) {
       if (url.pathname === "/api/health") {
         res
           .writeHead(200, { "Content-Type": mime[".json"] })
-          .end(JSON.stringify({ status: "ok", version: "0.4.1" }));
+          .end(JSON.stringify({ status: "ok", version: "0.5.0" }));
         return;
       }
       if (url.pathname === "/api/capabilities") {
@@ -43,7 +43,8 @@ export function createServer(options = {}) {
           JSON.stringify({
             maxPixels: 8000000,
             maxLayers: 12,
-            formats: ["png", "jpeg", "webp"],
+            inputFormats: ["png", "jpeg", "webp", "bmp", "gif", "avif"],
+            outputFormats: ["png", "jpeg", "webp", "bmp", "avif (если поддерживается браузером)"],
             storage: "browser-memory",
           }),
         );

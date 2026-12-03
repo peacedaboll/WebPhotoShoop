@@ -9,6 +9,7 @@ import {
 import { adjustPixels, blurCanvas, sharpenPixels } from "./core/filters";
 import { applyPreset, presets } from "./core/presets";
 import { Account } from "./Account";
+import { encodeBmp } from "./core/exportFormats";
 type Tool = "move" | "brush" | "eraser" | "text" | "crop";
 const tools: { id: Tool; icon: string; name: string; key: string }[] = [
   { id: "move", icon: "↖", name: "Просмотр", key: "V" },
@@ -34,6 +35,9 @@ export default function App() {
     [text, setText] = useState("Новый взгляд"),
     [format, setFormat] = useState("image/png"),
     [quality, setQuality] = useState(92),
+    [exportSize, setExportSize] = useState({ w: 1200, h: 800 }),
+    [keepAspect, setKeepAspect] = useState(true),
+    [avifSupported, setAvifSupported] = useState(false),
     [brightness, setBrightness] = useState(0),
     [contrast, setContrast] = useState(0),
     [saturation, setSaturation] = useState(100),
@@ -82,6 +86,11 @@ export default function App() {
     history.current.clear();
     history.current.push(doc.current.snapshot("Холст создан"));
     refresh();
+  }, []);
+  useEffect(() => {
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = 1;
+    probe.toBlob((blob) => setAvifSupported(blob?.type === "image/avif"), "image/avif");
   }, []);
   useEffect(() => {
     const handler = (e: BeforeUnloadEvent) => {
@@ -148,8 +157,8 @@ export default function App() {
     setBusy(true);
     setMessage("Открываем изображение…");
     try {
-      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type))
-        throw new Error("Выберите PNG, JPEG или WebP.");
+      if (!["image/png", "image/jpeg", "image/webp", "image/bmp", "image/x-ms-bmp", "image/gif", "image/avif"].includes(file.type))
+        throw new Error("Выберите PNG, JPEG, WebP, BMP, GIF или AVIF.");
       if (file.size > 20 * 1024 * 1024)
         throw new Error("Файл слишком большой. Допустимо до 20 МБ.");
       const bitmap = await createImageBitmap(file);
@@ -169,9 +178,7 @@ export default function App() {
         setZoom(Math.min(80, Math.round((640 / bitmap.width) * 100)));
         edited.current = false;
         refresh();
-        setMessage(
-          "Изображение открыто. Оригинал остаётся на вашем устройстве.",
-        );
+        setMessage(`${file.type === "image/gif" ? "Первый кадр GIF открыт" : "Изображение открыто"}. Оригинал остаётся на вашем устройстве.`);
       } finally {
         bitmap.close();
       }
@@ -304,13 +311,29 @@ export default function App() {
       await new Promise((r) => setTimeout(r, 30));
       const c = document.createElement("canvas");
       doc.current!.render(c);
+      const width = Math.round(exportSize.w), height = Math.round(exportSize.h);
+      if (!width || !height || width * height > MAX_PIXELS)
+        throw new Error("Укажите размеры больше нуля. Максимум — 8 миллионов пикселей.");
+      if (width !== c.width || height !== c.height) {
+        const resized = document.createElement("canvas");
+        resized.width = width;
+        resized.height = height;
+        resized.getContext("2d")!.drawImage(c, 0, 0, width, height);
+        c.width = width;
+        c.height = height;
+        c.getContext("2d")!.drawImage(resized, 0, 0);
+      }
+      let blob: Blob;
+      if (format === "image/bmp") {
+        blob = encodeBmp(c.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, c.width, c.height));
+      } else {
       if (format === "image/jpeg") {
         const ctx = c.getContext("2d")!;
         ctx.globalCompositeOperation = "destination-over";
         ctx.fillStyle = "#fff";
         ctx.fillRect(0, 0, c.width, c.height);
       }
-      const blob = await new Promise<Blob>((resolve, reject) =>
+      blob = await new Promise<Blob>((resolve, reject) =>
         c.toBlob(
           (b) =>
             b ? resolve(b) : reject(new Error("Не удалось подготовить файл.")),
@@ -322,11 +345,12 @@ export default function App() {
         throw new Error(
           "Браузер не поддерживает выбранный формат. Выберите PNG.",
         );
+      }
       download(
         blob,
         `${title.replace(/[<>:"/\\|?*]/g, "_")}.${format === "image/jpeg" ? "jpg" : format.split("/")[1]}`,
       );
-      setMessage("Файл подготовлен для скачивания");
+      setMessage(`Файл готов · ${(blob.size / 1024).toFixed(0)} КБ`);
       setModal(null);
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Экспорт не выполнен.");
@@ -371,7 +395,7 @@ export default function App() {
         <div className="project-name">
           <strong>{title}</strong>
           <span>
-            Локальный проект <i /> v0.4.1
+            Локальный проект <i /> v0.5.0
           </span>
         </div>
         <div className="header-actions">
@@ -384,7 +408,7 @@ export default function App() {
           </button>
           <button
             className="primary"
-            onClick={() => setModal("export")}
+            onClick={() => { if (doc.current) setExportSize({ w: doc.current.width, h: doc.current.height }); setModal("export"); }}
             disabled={busy}
           >
             Экспорт <span>↗</span>
@@ -485,7 +509,7 @@ export default function App() {
           >
             ☼
           </button>
-          <span className="toolbar-end">0.4.1</span>
+          <span className="toolbar-end">0.5.0</span>
         </nav>
         <main
           className="stage"
@@ -587,7 +611,7 @@ export default function App() {
                   <button onClick={demo} disabled={busy}>
                     Попробовать на демо
                   </button>
-                  <small>PNG, JPEG, WebP · до 20 МБ</small>
+                  <small>PNG, JPEG, WebP, BMP, GIF, AVIF · до 20 МБ</small>
                 </div>
               )}
           </div>
@@ -926,7 +950,7 @@ export default function App() {
         hidden
         ref={input}
         type="file"
-        accept="image/png,image/jpeg,image/webp"
+        accept="image/png,image/jpeg,image/webp,image/bmp,image/x-ms-bmp,image/gif,image/avif"
         onChange={(e) => void load(e.target.files?.[0])}
       />
       {modal && (
@@ -1028,7 +1052,7 @@ export default function App() {
             ) : modal === "export" ? (
               <>
                 <p>
-                  Выберите PNG, JPEG или WebP для преобразования при скачивании.
+                  Выберите формат и размеры файла. JPEG и WebP уменьшаются при снижении качества; GIF импортируется как один кадр.
                   Скрытые слои не попадут в файл.
                 </p>
                 <label>
@@ -1049,12 +1073,14 @@ export default function App() {
                     <option value="image/png">PNG — прозрачный фон</option>
                     <option value="image/jpeg">JPEG — белый фон</option>
                     <option value="image/webp">WebP — компактный файл</option>
+                    <option value="image/bmp">BMP — без потерь</option>
+                    {avifSupported && <option value="image/avif">AVIF — компактный файл</option>}
                   </select>
                 </label>
                 <label>
-                  Качество {quality}%
+                  Качество / сжатие {quality}%
                   <input
-                    disabled={format === "image/png"}
+                    disabled={["image/png", "image/bmp"].includes(format)}
                     type="range"
                     min="10"
                     max="100"
@@ -1062,6 +1088,12 @@ export default function App() {
                     onChange={(e) => setQuality(+e.target.value)}
                   />
                 </label>
+                <div className="export-meta">Размер при экспорте · максимум 8 Мп</div>
+                <div className="dimension-fields">
+                  <label>Ширина<input type="number" min="1" max="8000" value={exportSize.w} onChange={(e) => { const w = +e.target.value; setExportSize({ w, h: keepAspect && d ? Math.max(1, Math.round(w * d.height / d.width)) : exportSize.h }); }} /></label>
+                  <button type="button" className={keepAspect ? "active" : ""} aria-label="Сохранять пропорции" title="Сохранять пропорции" onClick={() => setKeepAspect(!keepAspect)}>⛓</button>
+                  <label>Высота<input type="number" min="1" max="8000" value={exportSize.h} onChange={(e) => { const h = +e.target.value; setExportSize({ h, w: keepAspect && d ? Math.max(1, Math.round(h * d.width / d.height)) : exportSize.w }); }} /></label>
+                </div>
                 <div className="export-meta">
                   {d?.width} × {d?.height} px ·{" "}
                   {d?.layers.filter((l) => l.visible).length} видимых слоёв
